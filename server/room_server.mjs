@@ -165,6 +165,7 @@ export class Room {
     // late join" gap this comment used to name is fixed, not just documented, as of this commit.
     this.nowPlaying = null;
     this.onAir = -1; // seat currently streaming its master mix, or -1
+    this.listeners = new Set(); // listen-only sockets (/ws?listen=1): the on-air stream and its notices, no seat
     this.airInfo = null;
     this.airWindow = { start: 0, bytes: 0 };
   }
@@ -251,14 +252,40 @@ export function relayAir(room, senderSeat, data, now = Date.now()) {
   room.seats.forEach((st, i) => {
     if (st && i !== senderSeat && st.ws.readyState === st.ws.OPEN) st.ws.send(data, { binary: true });
   });
+  for (const ws of room.listeners) if (ws.readyState === ws.OPEN) ws.send(data, { binary: true });
   return true;
 }
+
+// Listeners hear only the air: its frames and the on-air notices, never the room's seats, turns or chat.
+export const MAX_LISTENERS = 8;
+const AIR_NOTICES = new Set(["onair_started", "onair_stopped"]);
 
 export function broadcast(room, msg) {
   const text = JSON.stringify(msg);
   for (const seat of room.seats) {
     if (seat && seat.ws.readyState === seat.ws.OPEN) seat.ws.send(text);
   }
+  if (AIR_NOTICES.has(msg.type)) for (const ws of room.listeners) if (ws.readyState === ws.OPEN) ws.send(text);
+}
+
+// handleListen -- a listen-only connection (/ws?listen=1): Hammer World Live's stream page (PARENA
+// stdlib/netkit/host/nk_host_air.prn) takes the DJ's on-air master mix as the stream's audio. It holds no seat,
+// so the room's four DJ seats stay for DJs. It is told whether someone is on air now, then gets the same notices
+// and binary frames the seats get. Sending anything but a ping is ignored.
+function handleListen(room, ws) {
+  if (room.listeners.size >= MAX_LISTENERS) { ws.send(JSON.stringify({ type: "listeners_full", max: MAX_LISTENERS })); ws.close(); return; }
+  room.listeners.add(ws);
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
+  ws.send(JSON.stringify({ type: "listening", onAir: room.onAir }));
+  if (room.onAir !== -1) ws.send(JSON.stringify({ type: "onair_started", seat: room.onAir, ...room.airInfo }));
+  ws.on("message", (raw, isBinary) => {
+    if (isBinary) return;
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return; }
+    if (msg.type === "ping") ws.send(JSON.stringify({ type: "pong", t0: msg.t0, serverTime: Date.now() }));
+  });
+  ws.on("close", () => room.listeners.delete(ws));
 }
 
 // HEARTBEAT_MS -- real, found-live necessity, not speculative: a browser tab that crashes, loses
@@ -302,8 +329,13 @@ export function startServer(port, host = "127.0.0.1", download = realDownload, h
   wss.on("connection", (ws, req) => {
     // A solo connection (single-player dj.html: /ws?solo=1) is not a DJ in the room -- no seat, no
     // turn, nothing broadcast to or from the room. It only asks the server to fetch audio for it.
-    if (new URL(req.url || "/", "http://x").searchParams.get("solo") === "1") {
+    const q = new URL(req.url || "/", "http://x").searchParams;
+    if (q.get("solo") === "1") {
       handleSolo(ws, download);
+      return;
+    }
+    if (q.get("listen") === "1") {
+      handleListen(room, ws);
       return;
     }
     const id = crypto.randomUUID();

@@ -69,6 +69,41 @@ b.close();
 await sleep(150);
 assert(room.onAir === -1 && last(a, "onair_stopped"), "the broadcaster disconnecting takes the room off air");
 
+// ---- listen-only connections (/ws?listen=1, Hammer World Live's stream page): the air, no seat ----
+function listener(port) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?listen=1`);
+    ws.json = []; ws.bin = [];
+    ws.on("message", (raw, isBinary) => { if (isBinary) ws.bin.push(Buffer.from(raw)); else ws.json.push(JSON.parse(raw.toString())); });
+    ws.once("open", () => resolve(ws));
+  });
+}
+const L = await listener(8990);
+await sleep(80);
+assert(last(L, "listening") && last(L, "listening").onAir === -1 && room.listeners.size === 1, "a listener is told nobody is on air");
+assert(room.occupiedCount() === 2, "a listener takes no DJ seat");
+send(a, { type: "go_on_air", codec: "opus", sampleRate: 48000, channels: 2 });
+await sleep(80);
+assert(last(L, "onair_started") && last(L, "onair_started").codec === "opus", "a listener hears that the DJ went on air, with the codec");
+a.send(frame, { binary: true });
+await sleep(80);
+assert(L.bin.length === 1 && L.bin[0].equals(frame), "a listener gets the on-air frames verbatim");
+assert(!L.json.some((m) => m.type === "room_state"), "a listener never gets room_state (no seats, turns or chat)");
+const cBefore = c.bin.length;
+L.send(Buffer.from([1, 2, 3]), { binary: true });
+send(L, { type: "go_on_air", codec: "pcm16" });
+await sleep(80);
+assert(room.onAir === 0 && c.bin.length === cBefore, "a listener can neither inject frames nor take the air");
+const L2 = await listener(8990);
+await sleep(80);
+assert(last(L2, "onair_started") && last(L2, "onair_started").seat === 0, "a listener joining mid-show is told who is on air");
+send(a, { type: "off_air" });
+await sleep(80);
+assert(last(L, "onair_stopped") && last(L2, "onair_stopped"), "listeners hear the DJ go off air");
+L.close(); L2.close();
+await sleep(80);
+assert(room.listeners.size === 0, "a closed listener is forgotten");
+
 a.close(); c.close(); wss.close();
 console.log(failed ? `room_air_test: ${failed} FAILED` : "room_air_test: PASS");
 process.exit(failed ? 1 : 0);

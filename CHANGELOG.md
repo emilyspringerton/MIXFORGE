@@ -1,3 +1,6 @@
+## 2026-12-01
+- feat(room): **listen-only connections** (`/ws?listen=1`, `handleListen`): Hammer World Live's stream page takes the on-air DJ mix as the stream's audio without taking one of the four DJ seats. A listener gets `listening {onAir}`, the on-air notices and frames, never room_state; it cannot send frames or go on air; at most 8. **Tests:** `server/room_air_test.mjs` (+9).
+
 # Changelog
 
 ## 2026-12-01

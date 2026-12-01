@@ -9,8 +9,8 @@
 #   - node (>= 18) and yt-dlp, if missing
 #   - the repo at /srv/games/mixforge (a git checkout of main; re-runs fast-forward it), the room server's npm deps
 #   - a `mixforge` system user; the room server as a system unit, mixforge-room.service, on 127.0.0.1:8973 (nginx is the gate)
-#   - nginx: the static client (web/) and /ws -> the room server, for MIXFORGE_HOST (default mixforge.okemily.com); a TLS cert from
-#     certbot once that name resolves to this box (until then plain http on that name only)
+#   - nginx on 8443 (TLS, play.okemily.com origin cert): the static client (web/) and /ws -> the room server, for MIXFORGE_HOST
+#     (default mixforge.okemily.com). Public traffic arrives only through WOTAN: apply ops/gamebox/wotan-mixforge.conf there.
 # It does not touch GoblinFoxDragon or any other site's nginx config.
 set -euo pipefail
 HOSTNAME_PUB="${MIXFORGE_HOST:-mixforge.okemily.com}"
@@ -30,7 +30,6 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   need_apt+=(nodejs)
 fi
 if [ ${#need_apt[@]} -gt 0 ]; then log "apt: ${need_apt[*]}"; apt-get update -q; apt-get install -yq "${need_apt[@]}"; fi
-if ! command -v certbot >/dev/null; then apt-get install -yq certbot python3-certbot-nginx || true; fi
 
 id mixforge >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin mixforge
 if [ ! -x /usr/local/bin/yt-dlp ]; then
@@ -72,23 +71,30 @@ systemctl daemon-reload
 systemctl enable -q mixforge-room
 systemctl restart mixforge-room
 
-log "nginx vhost for $HOSTNAME_PUB"
+log "nginx vhost for $HOSTNAME_PUB (8443 TLS, the game box's sealed door)"
+# The game box serves no public HTTP: ufw opens 8443 to the WOTAN box only, and WOTAN (64.177.15.59, behind Cloudflare) is the
+# public edge. So MIXFORGE is the same shape as GFD's /GFD/ws (games-ws.conf): Cloudflare (orange) -> WOTAN :443
+# (ops/gamebox/wotan-mixforge.conf, Cloudflare origin cert for $HOSTNAME_PUB) -> here :8443 (the play.okemily.com origin cert,
+# which WOTAN verifies) -> web/ static and /ws -> 127.0.0.1:8973. No certbot, no firewall change.
+[ -f /etc/ssl/games/play.pem ] || { echo "missing /etc/ssl/games/play.pem (GFD's games-ws.conf sets it up)"; exit 1; }
 cat > /etc/nginx/sites-available/mixforge <<NGX
-# MIXFORGE (written by MIXFORGE/ops/gamebox/install.sh; certbot adds the TLS lines)
+# MIXFORGE (written by MIXFORGE/ops/gamebox/install.sh). Reached only via WOTAN, like games-ws.conf.
 server {
-    listen 80;
-    listen [::]:80;
+    listen 8443 ssl;
     server_name $HOSTNAME_PUB;
-    location /.well-known/acme-challenge/ { root /var/www/html; }
+    ssl_certificate     /etc/ssl/games/play.pem;
+    ssl_certificate_key /etc/ssl/games/play.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 200m;
     location /ws {
         proxy_pass http://127.0.0.1:8973;
         proxy_http_version 1.1;
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host \$host;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-For \$http_x_forwarded_for;
         proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
     }
     location ~ \.mjs\$ { root $DIR/web; default_type application/javascript; try_files \$uri =404; }
     location ~ \.wasm\$ { root $DIR/web; default_type application/wasm; try_files \$uri =404; }
@@ -99,18 +105,9 @@ ln -sf /etc/nginx/sites-available/mixforge /etc/nginx/sites-enabled/mixforge
 nginx -t
 systemctl reload nginx
 
-me="$(curl -fsS -4 --max-time 8 https://api.ipify.org || true)"
-dns="$(getent ahostsv4 "$HOSTNAME_PUB" | awk 'NR==1{print $1}')"
-if [ -n "$me" ] && [ "$dns" = "$me" ] && command -v certbot >/dev/null; then
-  log "TLS for $HOSTNAME_PUB"
-  certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect -d "$HOSTNAME_PUB" || log "certbot failed (see above); http works"
-else
-  log "no TLS yet: $HOSTNAME_PUB resolves to '${dns:-nothing}', this box is '${me:-?}'. Point the DNS here and re-run."
-fi
-
 log "checks"
 sleep 2
 systemctl is-active mixforge-room
-curl -fsS -o /dev/null -w "web: %{http_code}\n" -H "Host: $HOSTNAME_PUB" http://127.0.0.1/multiplayer.html
+curl -fsS -k -o /dev/null -w "web: %{http_code}\n" --resolve "$HOSTNAME_PUB:8443:127.0.0.1" "https://$HOSTNAME_PUB:8443/multiplayer.html"
 curl -fsS -o /dev/null -w "room server: %{http_code}\n" http://127.0.0.1:8973/ || true
 echo "MIXFORGE: $(git -C "$DIR" rev-parse --short HEAD) on $HOSTNAME_PUB"

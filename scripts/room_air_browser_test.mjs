@@ -3,6 +3,7 @@
 // tab 1 stops. Run with Opus (WebCodecs) and again with the PCM fallback.
 //
 //   NODE_PATH=<dir with playwright> PLAYWRIGHT_BROWSERS_PATH=<browsers dir> node scripts/room_air_browser_test.mjs
+//   MIXFORGE_LIVE_URL=https://mixforge.okemily.com ... (same checks against the deployed site instead of local servers)
 import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
@@ -14,9 +15,12 @@ import { startServer } from "../server/room_server.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const WSPORT = 8983;
+const LIVE = process.env.MIXFORGE_LIVE_URL;
+let web = null;
+const BASE = LIVE ? LIVE.replace(/\/$/, "") : await (async () => {
 startServer(WSPORT, "127.0.0.1", async () => ({ ok: false, error: "no downloads in this test" }), 60000);
 const MIME = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
-const web = http.createServer((req, res) => {
+web = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const file = path.join(WEB, u === "/" ? "multiplayer.html" : u);
   if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
@@ -32,7 +36,8 @@ web.on("upgrade", (req, socket, head) => {
   up.on("error", () => socket.destroy()); socket.on("error", () => up.destroy());
 });
 await new Promise((r) => web.listen(0, "127.0.0.1", r));
-const BASE = `http://127.0.0.1:${web.address().port}`;
+return `http://127.0.0.1:${web.address().port}`;
+})();
 
 let passed = 0, failed = 0;
 const check = (n, ok, d = "") => { if (ok) { passed++; console.log(`  ok   ${n}`); } else { failed++; console.error(`  FAIL ${n} ${d}`); } };
@@ -80,6 +85,6 @@ for (const mode of ["opus", "pcm16"]) {
   await a.context().close(); await b.context().close();
 }
 
-await browser.close(); web.close();
+await browser.close(); web?.close();
 console.log(`\nroom_air_browser_test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

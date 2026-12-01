@@ -119,14 +119,23 @@ each needs real network/toolchain/port access a sandboxed Bazel action doesn't g
 
 ## Live
 
-`mixforge.okemily.com` — real, deployed: `web/multiplayer.html` (the real, unified room — see
-above, and the domain's front door via `index.html`'s redirect) and `web/dj.html` (the standalone
-solo tool) served straight from this repo checkout, `/ws`
-proxied to the real, running `server/room_server.mjs` (loopback-only; nginx is the real gate, same
-split `jewel-jupyter.service` uses elsewhere in this monorepo). See
-`ops/nginx/mixforge-okemily.conf` + `ops/systemd/mixforge-room-server.service` for the exact
-config, `IDUNA/ops/terraform/main.tf`'s `cloudflare_dns_record.mixforge` for DNS, and
-`sudo-queue/92-mixforge-okemily-domain.sh` / `93-mixforge-mjs-mime-fix.sh` for the deploy scripts.
+**https://mixforge.okemily.com**, back up 2026-12-01 on the game box (it was on GCP until GCP went on 2026-11-26).
+`/multiplayer.html` is the DJ room (a seated DJ presses *Go on air* and everyone else in the room hears the mix) and
+`/dj.html` is the solo tool.
+
+- **Path:** Cloudflare (proxied) → the WOTAN box's nginx on 443 (`ops/gamebox/wotan-mixforge.conf`, a Cloudflare origin
+  cert) → the game box (play.okemily.com) on 8443, the only door its firewall opens, and only to WOTAN → `web/` served
+  statically and `/ws` to `server/room_server.mjs` on 127.0.0.1:8973 (`mixforge-room.service`). This is the same path
+  GoblinFoxDragon's `/GFD/ws` takes.
+- **Install or update** the game box side (re-runnable, as root):
+  `ssh root@play.okemily.com 'bash -s' < ops/gamebox/install.sh`. The code lives at `/srv/games/mixforge` (a checkout of
+  main).
+- **Verified live:** `MIXFORGE_LIVE_URL=https://mixforge.okemily.com node scripts/room_air_browser_test.mjs` runs two
+  headless Chromium tabs against the deployed site: on-air over Opus and over PCM, 24/24. YouTube fetching on the box has
+  not been tried yet. It may hit YouTube's bot wall from a datacenter IP; the fix is a cookies file at
+  `/srv/games/mixforge/var/ytdlp-cookies.txt`.
+- The old GKE workflow and `ops/nginx`/`ops/systemd`/`sudo-queue` configs describe the dead GCP box. `MIXFORGE_PLAN.md`
+  lists what is left.
 
 ## Status and limits
 

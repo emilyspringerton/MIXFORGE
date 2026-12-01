@@ -1,5 +1,10 @@
 # The MIXFORGE plan (2026-11-30, handoff)
 
+> **Update 2026-12-01: steps 1–4 are done.** MIXFORGE is live at https://mixforge.okemily.com, and on-air was verified
+> live 24/24. The route differs from step 3 below: the game box opens no public HTTP, so traffic goes Cloudflare →
+> WOTAN → the box on 8443 (README "Live"). Steps 5–7 remain; IDUNA's terraform record still needs the new value
+> (WOTAN, proxied).
+
 Founder, 2026-11-30: *"can we build MIXFORGE into the shank phone so we have a mobile dj booth? we can put mix forge back up on the
 net ... I want it to be so that i can DJ on the tablet and then it plays in the browser on my computer thats already how its supposed to
 work"*, then *"HOST IT ON THE GAME BOX"*. The session ran out of credits before it could get onto the box. This is where things stand

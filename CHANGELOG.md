@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-01
+- **MIXFORGE is live again: https://mixforge.okemily.com,** on the game box. With the founder's keys:
+  - DNS: `mixforge.okemily.com` moved off the dead GCP address to WOTAN (64.177.15.59), proxied.
+  - WOTAN: a new vhost, `ops/gamebox/wotan-mixforge.conf`, with a Cloudflare origin cert minted for the name.
+  - Game box: `ops/gamebox/install.sh` was run. It is now written for the box's sealed design: the vhost listens on 8443
+    TLS (play cert) and is reachable only from WOTAN, like GFD's `games-ws.conf`. There is no certbot and no firewall
+    change. The first draft's port-80 plus certbot plan could not work, because ufw opens no public HTTP on the box.
+  - `scripts/room_air_browser_test.mjs` gained `MIXFORGE_LIVE_URL`. Against the live site, on-air over Opus and PCM
+    passes 24/24. A PCM "not silence" check flaked once in about six runs, locally and live alike.
+  - README "Live" rewritten.
+
 ## 2026-11-30
 - docs: **`MIXFORGE_PLAN.md`, the handoff** (founder: "commit the plan for the next guy ... the mixforge plan and document what you would have done"). It covers where MIXFORGE stands: offline since GCP went, the on-air tablet-to-computer flow already built, and the game-box installer written but not run. It names the two blockers: root SSH for the next session's key, and DNS still on the old GCP address. Then the steps in order: get on the box, move DNS, run `ops/gamebox/install.sh`, verify on-air live, add the SHANKPHONE DJ tab (WebView settings, regenerating `nk-host.js`), replace the GKE deploy with a GFD-style forced-command deploy, update the README.
 - ops(gamebox): **`ops/gamebox/install.sh`, MIXFORGE on the game box** (play.okemily.com, Vultr; founder 2026-11-30: "HOST IT ON THE GAME BOX"). GCP is gone, so the GKE deploy serves nothing. This one re-runnable script, run as root over SSH, puts MIXFORGE at `/srv/games/mixforge` beside GoblinFoxDragon. It installs node and yt-dlp if missing, checks out main, adds a `mixforge` user, and runs the room server as `mixforge-room.service` on 127.0.0.1:8973. It writes an nginx vhost for the static client plus `/ws`, and gets a certbot TLS cert once `mixforge.okemily.com` resolves to the box. Not yet run: it needs root SSH for this session's key and the DNS record moved off the old GCP address (136.68.242.3).

@@ -4,10 +4,11 @@ name: Build and push images
 # Artifact Registry on every push to main, auth via Workload Identity (no stored key; EMILY/gitops/CI_SETUP.md).
 # The in-cluster gitops-autodeploy CronJob notices the newest mixforge-room tag, bumps MIXFORGE_TAG in
 # EMILY/gitops/tags.env and gitops-sync applies it -- this workflow never talks to the cluster.
+#
+# RETIRED 2026-12-01: GCP is gone (2026-11-26), so this cannot authenticate and would fail on every push. MIXFORGE now runs on the
+# game box (README "Live"; update it with ops/gamebox/install.sh). Manual-only until the forced-command deploy replaces it
+# (MIXFORGE_PLAN.md step 6).
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md', 'legacy.txt', '.github/workflows/cookie-exporter-ci.yml']
   workflow_dispatch: {}
 
 concurrency:

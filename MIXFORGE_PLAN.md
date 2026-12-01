@@ -1,6 +1,11 @@
 # The MIXFORGE plan (2026-11-30, handoff)
 
-> **Update 2026-12-01: steps 1–4 are done.** MIXFORGE is live at https://mixforge.okemily.com, and on-air was verified
+> **Update 2026-12-01: steps 1–5 are done.** The SHANKPHONE has a DJ tab, a frame around the live booth (PARENA f4ec9f8,
+> SHANKPIT ec281e3). Not yet tried on a real tablet: AudioWorklet and WebCodecs inside the Android WebView, and touch on the
+> decks. The GKE workflow is now manual-only. Step 6, the forced-command CI deploy, still needs a repo secret set by someone
+> with GitHub access; until then, re-run `ops/gamebox/install.sh` to update the box.
+>
+> **Earlier the same day: steps 1–4.** MIXFORGE is live at https://mixforge.okemily.com, and on-air was verified
 > live 24/24. The route differs from step 3 below: the game box opens no public HTTP, so traffic goes Cloudflare →
 > WOTAN → the box on 8443 (README "Live"). Steps 5–7 remain; IDUNA's terraform record still needs the new value
 > (WOTAN, proxied).

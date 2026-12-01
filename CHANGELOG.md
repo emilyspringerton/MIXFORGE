@@ -10,6 +10,9 @@
   - `scripts/room_air_browser_test.mjs` gained `MIXFORGE_LIVE_URL`. Against the live site, on-air over Opus and PCM
     passes 24/24. A PCM "not silence" check flaked once in about six runs, locally and live alike.
   - README "Live" rewritten.
+- **The SHANKPHONE DJ tab:** the live booth inside the tablet app (PARENA f4ec9f8 `nk_host_dj.prn`, SHANKPIT ec281e3). DJ on
+  the tablet, open mixforge.okemily.com on the computer in the same room, and hear the set there.
+- ci: the GKE `deploy.yml` is retired to manual-only, because GCP is gone and it failed on every push.
 
 ## 2026-11-30
 - docs: **`MIXFORGE_PLAN.md`, the handoff** (founder: "commit the plan for the next guy ... the mixforge plan and document what you would have done"). It covers where MIXFORGE stands: offline since GCP went, the on-air tablet-to-computer flow already built, and the game-box installer written but not run. It names the two blockers: root SSH for the next session's key, and DNS still on the old GCP address. Then the steps in order: get on the box, move DNS, run `ops/gamebox/install.sh`, verify on-air live, add the SHANKPHONE DJ tab (WebView settings, regenerating `nk-host.js`), replace the GKE deploy with a GFD-style forced-command deploy, update the README.
